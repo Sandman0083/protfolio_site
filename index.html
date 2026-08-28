@@ -1598,13 +1598,13 @@
 
       function setState(s) { widget.setAttribute('data-state', s); }
 
-      orbBtn.addEventListener('click', function () { setState('open'); input.focus(); });
+      orbBtn.addEventListener('click', function () { ensureSession(); setState('open'); input.focus(); });
       minBtn.addEventListener('click', function () { setState('minimized'); });
       closeBtn.addEventListener('click', function () { setState('closed'); });
-      expandBtn.addEventListener('click', function (e) { e.stopPropagation(); setState('open'); });
-      minBar.addEventListener('click', function () { setState('open'); });
+      expandBtn.addEventListener('click', function (e) { e.stopPropagation(); ensureSession(); setState('open'); });
+      minBar.addEventListener('click', function () { ensureSession(); setState('open'); });
       minBar.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setState('open'); }
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ensureSession(); setState('open'); }
       });
 
       function escapeHtml(str) {
@@ -1681,12 +1681,23 @@
         }
         history.forEach(function (turn) {
           addMsg('user', 'YOU', turn.question);
-          var botWrap = addMsg('bot', 'SYSTEM::REPLY', turn.answer);
+          var botWrap = addMsg('bot', 'SYSTEM::REPLY', turn.answer || turn.response);
           addCitations(botWrap.querySelector('.chat-bubble'), turn.citations);
         });
       }
 
-      function initSession() {
+      // Session lookup is deferred until the visitor actually opens the widget for
+      // the first time, rather than firing on every page load — a visitor who never
+      // opens the chat never gets a session minted. Once fetched, the id is persisted
+      // to localStorage so a later page load restores this same session's history
+      // instead of starting a new one, and this runs at most once per page load.
+      var sessionInitialized = false;
+
+      function ensureSession() {
+        if (sessionInitialized) return;
+        sessionInitialized = true;
+
+        var thinkingEl = addThinking();
         var headers = sessionId ? { 'x-session-id': sessionId } : {};
         fetch(API_BASE + '/session', { headers: headers })
           .then(function (res) {
@@ -1695,9 +1706,13 @@
           })
           .then(function (data) {
             persistSessionId(data.sessionId);
+            thinkingEl.remove();
             renderHistory(data.history);
           })
-          .catch(function () { renderHistory([]); });
+          .catch(function () {
+            thinkingEl.remove();
+            renderHistory([]);
+          });
       }
 
       var rateLimitTimer = null;
@@ -1741,7 +1756,7 @@
             thinkingEl.remove();
 
             if (res.ok) {
-              var botWrap = addMsg('bot', 'SYSTEM::REPLY', data.answer || "Didn't get an answer back — try again.");
+              var botWrap = addMsg('bot', 'SYSTEM::REPLY', data.answer || data.response || "Didn't get an answer back — try again.");
               addCitations(botWrap.querySelector('.chat-bubble'), data.citations);
             } else if (res.status === 429) {
               rateLimited = true;
@@ -1774,8 +1789,6 @@
 
       sendBtn.addEventListener('click', send);
       input.addEventListener('keydown', function (e) { if (e.key === 'Enter') send(); });
-
-      initSession();
     })();
   </script>
 
