@@ -1236,65 +1236,89 @@
     }
 
     .chat-orb {
-      width: 56px;
-      height: 56px;
+      width: 58px;
+      height: 58px;
       border-radius: 50%;
-      background: var(--bg-panel-2);
-      border: 1px solid var(--border);
-      color: var(--teal);
+      background: var(--teal);
+      border: 1px solid var(--teal);
+      color: var(--bg);
       display: flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
       position: relative;
-      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55), 0 2px 10px rgba(0, 0, 0, 0.4);
-      transition: transform .2s ease, opacity .2s ease, border-color .2s ease;
+      box-shadow: 0 0 0 4px rgba(79, 168, 160, 0.14), 0 8px 28px rgba(79, 168, 160, 0.4), 0 20px 60px rgba(0, 0, 0, 0.55);
+      transition: transform .2s ease, opacity .2s ease, background .2s ease, border-color .2s ease, box-shadow .2s ease;
+      animation: chat-breathe 3.4s ease-in-out infinite;
     }
 
     .chat-orb:hover {
-      border-color: var(--teal);
-      transform: translateY(-2px);
+      background: var(--gold);
+      border-color: var(--gold);
+      color: var(--bg);
+      transform: translateY(-2px) scale(1.05);
+      box-shadow: 0 0 0 5px rgba(212, 167, 62, 0.18), 0 10px 30px rgba(212, 167, 62, 0.45), 0 20px 60px rgba(0, 0, 0, 0.55);
+      animation-play-state: paused;
     }
 
     .chat-orb:focus-visible {
-      outline: 2px solid var(--teal);
+      outline: 2px solid var(--gold);
       outline-offset: 3px;
     }
 
-    .chat-orb::before {
+    @keyframes chat-breathe {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.06); }
+    }
+
+    .chat-widget[data-state="open"] .chat-orb,
+    .chat-widget[data-state="minimized"] .chat-orb {
+      animation-play-state: paused;
+    }
+
+    .chat-orb::before,
+    .chat-orb::after {
       content: "";
       position: absolute;
       inset: -6px;
       border-radius: 50%;
-      border: 1px solid rgba(79, 168, 160, 0.25);
-      animation: chat-pulse 2.6s ease-out infinite;
+      border: 1.5px solid rgba(79, 168, 160, 0.45);
+      animation: chat-pulse 2.4s ease-out infinite;
+    }
+
+    .chat-orb::after {
+      inset: -6px;
+      animation-delay: 1.2s;
     }
 
     @keyframes chat-pulse {
-      0% { transform: scale(0.85); opacity: 0.9; }
-      70% { transform: scale(1.35); opacity: 0; }
+      0% { transform: scale(0.85); opacity: 1; }
+      70% { transform: scale(1.5); opacity: 0; }
       100% { opacity: 0; }
     }
 
     .chat-orb-badge {
       position: absolute;
-      top: 1px;
-      right: 1px;
-      width: 10px;
-      height: 10px;
+      top: -1px;
+      right: -1px;
+      width: 14px;
+      height: 14px;
       border-radius: 50%;
       background: var(--gold);
-      border: 2px solid var(--bg-panel-2);
+      border: 2.5px solid var(--bg);
+      box-shadow: 0 0 8px rgba(212, 167, 62, 0.7);
+      animation: pulse 2s infinite;
     }
 
     .chat-tooltip {
       position: absolute;
-      right: 66px;
-      bottom: 15px;
+      right: 70px;
+      bottom: 17px;
       background: var(--bg-panel-2);
       border: 1px solid var(--border);
-      color: var(--teal);
+      color: var(--gold);
       font-size: 11px;
+      font-weight: 600;
       letter-spacing: 0.04em;
       padding: 7px 12px;
       border-radius: 6px;
@@ -1302,10 +1326,12 @@
       opacity: 0;
       transform: translateX(6px);
       pointer-events: none;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
       transition: opacity .18s ease, transform .18s ease;
     }
 
-    .chat-widget[data-state="closed"] .chat-orb:hover~.chat-tooltip {
+    .chat-widget[data-state="closed"] .chat-orb:hover~.chat-tooltip,
+    .chat-widget[data-state="closed"] .chat-tooltip.chat-tooltip-show {
       opacity: 1;
       transform: translateX(0);
     }
@@ -1525,7 +1551,7 @@
     }
 
     @media (prefers-reduced-motion: reduce) {
-      .chat-orb::before, .chat-min-label .chat-dot, .chat-thinking span { animation: none; }
+      .chat-orb, .chat-orb::before, .chat-orb::after, .chat-orb-badge, .chat-min-label .chat-dot, .chat-thinking span { animation: none; }
     }
   </style>
 
@@ -1537,7 +1563,7 @@
       </svg>
       <span class="chat-orb-badge"></span>
     </button>
-    <div class="chat-tooltip">// ASK ME ANYTHING</div>
+    <div class="chat-tooltip" id="chatTooltip">// ASK ME ANYTHING</div>
 
     <div class="chat-panel" role="dialog" aria-label="Chat with Anirban's assistant" aria-live="polite">
       <div class="chat-panel-header">
@@ -1586,6 +1612,19 @@
       var input = document.getElementById('chatInputField');
       var sendBtn = document.getElementById('chatSendBtn');
       var body = document.getElementById('chatPanelBody');
+      var tooltip = document.getElementById('chatTooltip');
+
+      // Briefly auto-show the tooltip once on load to catch a first-time visitor's
+      // eye, then fall back to hover-only. Skipped entirely under reduced motion,
+      // and cancelled if the visitor opens the widget before it fires.
+      var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (!reduceMotion) {
+        var tooltipAutoTimer = setTimeout(function () {
+          if (widget.getAttribute('data-state') !== 'closed') return;
+          tooltip.classList.add('chat-tooltip-show');
+          setTimeout(function () { tooltip.classList.remove('chat-tooltip-show'); }, 4200);
+        }, 1600);
+      }
 
       var sessionId = null;
       try { sessionId = localStorage.getItem(SESSION_STORAGE_KEY); } catch (e) {}
@@ -1596,7 +1635,13 @@
         try { localStorage.setItem(SESSION_STORAGE_KEY, id); } catch (e) {}
       }
 
-      function setState(s) { widget.setAttribute('data-state', s); }
+      function setState(s) {
+        widget.setAttribute('data-state', s);
+        if (s !== 'closed') {
+          clearTimeout(tooltipAutoTimer);
+          tooltip.classList.remove('chat-tooltip-show');
+        }
+      }
 
       orbBtn.addEventListener('click', function () { ensureSession(); setState('open'); input.focus(); });
       minBtn.addEventListener('click', function () { setState('minimized'); });
