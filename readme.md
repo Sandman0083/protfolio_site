@@ -1,6 +1,6 @@
 # anirban.work
 
-Source for [anirban.work](https://anirban.work) — a personal portfolio site for Anirban Bhattacharya, a freelance software developer and backend/cloud engineer.
+Source for [anirban.work](https://anirban.work) — a personal portfolio site for Anirban Bhattacharya, an AI/ML engineer and backend/cloud engineer.
 
 ## What's here
 
